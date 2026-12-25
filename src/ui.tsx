@@ -1,3 +1,5 @@
+import { createContext, useContext, useId } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useState, useRef, useEffect } from "react";
 import {
   AreaChart,
@@ -24,6 +26,7 @@ import {
 } from "lucide-react";
 import type { Stock } from "../server/data";
 import { mean } from "../server/sim";
+export const PilotContext = createContext(false);
 export const num = (x: number) =>
     x.toLocaleString("en-IN", {
       minimumFractionDigits: 2,
@@ -67,7 +70,7 @@ export function Spark({ s }: { s: Stock }) {
       (x, i) => (i * 100) / 37 + "," + (37 - (34 * (x - lo)) / (hi - lo || 1)),
     )
     .join(" ");
-  const id = "s" + s.symbol.replaceAll(" ", "");
+  const id = useId();
   return (
     <svg className="spark" viewBox="0 0 100 45" preserveAspectRatio="none">
       <defs>
@@ -155,14 +158,26 @@ export function Tabs({
   v: string;
   set: (s: string) => void;
 }) {
+  const pilot = useContext(PilotContext),
+    id = useId(),
+    reduce = useReducedMotion();
   return (
     <div className="tabs">
       {options.map((o) => (
         <button
           key={o}
+          aria-pressed={pilot ? v === o : undefined}
           onClick={() => set(o)}
           className={v === o ? "active" : ""}
         >
+          {pilot && v === o && (
+            <motion.span
+              aria-hidden
+              className="glide"
+              layoutId={reduce ? undefined : id}
+              transition={{ type: "spring", stiffness: 490, damping: 38 }}
+            />
+          )}
           {o}
         </button>
       ))}
@@ -221,6 +236,7 @@ export function Plot({
   choices?: string[];
   choose?: (x: string) => void;
 }) {
+  const pilot = useContext(PilotContext);
   const [range, set] = useState("6M"),
     [candles, flip] = useState(false),
     [overlay, toggle] = useState(false);
@@ -285,8 +301,15 @@ export function Plot({
             >
               <defs>
                 <linearGradient id="fill" x2="0" y2="1">
-                  <stop stopColor="#19dca6" stopOpacity=".32" />
-                  <stop offset="1" stopColor="#19dca6" stopOpacity=".01" />
+                  <stop
+                    stopColor={pilot ? "var(--chart)" : "#19dca6"}
+                    stopOpacity=".32"
+                  />
+                  <stop
+                    offset="1"
+                    stopColor={pilot ? "var(--chart)" : "#19dca6"}
+                    stopOpacity=".01"
+                  />
                 </linearGradient>
               </defs>
               <CartesianGrid
@@ -326,7 +349,7 @@ export function Plot({
               />
               <Area
                 dataKey="close"
-                stroke="#1ed9a5"
+                stroke={pilot ? "var(--chart)" : "#1ed9a5"}
                 strokeWidth={2.3}
                 fill="url(#fill)"
                 isAnimationActive={false}

@@ -23,6 +23,9 @@ try {
       }
       await route.fulfill({ json: fixture });
     });
+    await target.route("**/api/nse/discover", (route) =>
+      route.fulfill({ status: 502, json: { error: "NSE test outage" } }),
+    );
     await target.route("**/api/nse/scan?*", (route) =>
       route.fulfill({ status: 502, json: { error: "NSE test outage" } }),
     );
@@ -44,12 +47,14 @@ try {
   assert(await page.evaluate(() => document.body.scrollWidth <= 390));
   await page.setViewportSize({ width: 1440, height: 960 });
   for (let i = 1; i < 15; i++) {
+    if (i <= 2)
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.locator("aside button").nth(i).click();
     await page.waitForSelector("h1");
     if (i === 1) {
       const requests = [];
       page.on("request", (r) => requests.push(r.url()));
-      await page.getByText("NSE research matches").waitFor();
+      await page.getByText("Whole market", { exact: true }).waitFor();
       if (process.env.TEST_NSE) {
         await page.getByText(/Close as of/).waitFor({ timeout: 90000 });
         console.log(
@@ -90,6 +95,7 @@ try {
       await load(lines.slice(0, 1));
       await page.getByText("Insufficient history").waitFor();
       await load(lines);
+      await page.locator(".quote summary.quoteLine").first().click();
       await page.getByText("1. EXAMPLE").waitFor();
       await page.getByText(/Imported close/).waitFor();
       assert(!requests.some((x) => x.includes("/api/upstox/")));
@@ -134,6 +140,8 @@ try {
   await fill();
   await page.getByText("Register", { exact: true }).click();
   await header("Account").waitFor();
+  if (await page.locator(".pilotHeader").isVisible())
+    await page.locator(".more").click();
   await page.getByText("Holdings", { exact: true }).click();
   await page.getByLabel("Average cost ₹").fill("100");
   await page.getByText("Add holding", { exact: true }).click();
@@ -144,6 +152,8 @@ try {
   await fill();
   await page.locator("form button.primary").click();
   await header("Account").waitFor();
+  if (await page.locator(".pilotHeader").isVisible())
+    await page.locator(".more").click();
   await page.getByText("Holdings", { exact: true }).click();
   await page.getByText(/cost ₹100/).waitFor();
   await header("Account").click();
@@ -203,8 +213,9 @@ try {
   );
   await offline(owner);
   await owner.goto(process.env.TEST_URL || "http://localhost:5173");
-  await owner.locator("aside button").nth(1).click();
+  await owner.locator("nav").getByText("Find My Stocks").click();
   await owner.getByText("Upstox · NSE & BSE", { exact: true }).click();
+  await owner.locator(".quote summary.quoteLine").first().click();
   await owner.getByText("1. Integration fixture").waitFor();
   await owner.getByText("Why it matched").waitFor();
   await owner.getByText("Saved stocks", { exact: true }).click();

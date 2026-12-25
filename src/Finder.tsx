@@ -2,7 +2,13 @@ import { fileScan, required, type Book } from "./files";
 import { ImportPanel } from "./ImportPanel";
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { Contours } from "./Preview";
+import {
+  ArrowRight,
+  RefreshCw,
+  ChevronDown,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Field, Select, Tabs, num, pct, rs } from "./ui";
 import { who, read } from "./account";
 import { riskLimits, shortlist } from "./research";
@@ -47,6 +53,8 @@ const durations: Record<string, number> = {
   "1 year": 252,
 };
 export function Finder({
+  source,
+  setSource,
   p,
   update,
   stocks,
@@ -63,6 +71,8 @@ export function Finder({
   book,
   setBook,
 }: {
+  source: string;
+  setSource: (v: string) => void;
   p: Profile;
   update: (patch: Partial<Profile>) => void;
   stocks: Stock[];
@@ -138,9 +148,27 @@ export function Finder({
       ),
     [data, p, sample, files, now, free],
   );
+  const busy = remote && result.isFetching;
+  const ready = !busy && (!remote || !result.isError);
   return (
     <>
-      <section>
+      {!sample && (
+        <div className="feedChoice">
+          <Tabs
+            options={["Free NSE", "Import files", "Upstox · NSE & BSE"]}
+            v={source}
+            set={setSource}
+          />
+          {free && (
+            <Tabs
+              options={["Whole market", "My symbols"]}
+              v={auto ? "Whole market" : "My symbols"}
+              set={(v) => setAutomatic(v === "Whole market")}
+            />
+          )}
+        </div>
+      )}
+      <section className="preferences">
         <div className="between">
           <h2>Investment preferences</h2>
           {!sample && connected && (
@@ -152,11 +180,33 @@ export function Finder({
           )}
         </div>
         <div className="forms">
-          <Field
-            label="Budget ₹"
-            v={p.budget}
-            set={(budget) => update({ budget })}
-          />
+          {!sample ? (
+            <label>
+              Budget
+              <span className="money">
+                ₹
+                <input
+                  type="number"
+                  min="0"
+                  max="1000000000000"
+                  aria-label="Budget ₹"
+                  value={p.budget || ""}
+                  placeholder="0"
+                  onChange={(e) =>
+                    update({
+                      budget: Math.min(1e12, Math.max(0, +e.target.value)),
+                    })
+                  }
+                />
+              </span>
+            </label>
+          ) : (
+            <Field
+              label="Budget ₹"
+              v={p.budget}
+              set={(budget) => update({ budget })}
+            />
+          )}
           <Field
             label="Trading sessions"
             v={p.days}
@@ -170,10 +220,20 @@ export function Finder({
             set={(x) => update({ risk: appetites.indexOf(x) })}
           />
           {free ? (
-            <label>
-              Exchange
-              <input value="NSE · EQ series" readOnly />
-            </label>
+            <button
+              className="primary runScan"
+              aria-busy={busy}
+              disabled={busy || !p.budget}
+              onClick={() => {
+                if (auto) result.refetch();
+                document
+                  .getElementById("findResults")
+                  ?.scrollIntoView({ block: "start" });
+              }}
+            >
+              {busy ? "Scanning…" : auto ? "Find stocks" : "Go to symbols"}
+              {busy ? <RefreshCw /> : <ArrowRight />}
+            </button>
           ) : (
             <Select
               label="Exchange"
@@ -189,7 +249,15 @@ export function Finder({
           set={(x) => update({ days: durations[x] })}
         />
         <details>
-          <summary>Position limits, liquidity and existing holdings</summary>
+          <summary>
+            {sample ? (
+              "Position limits, liquidity and existing holdings"
+            ) : (
+              <>
+                <SlidersHorizontal /> More filters
+              </>
+            )}
+          </summary>
           <div className="forms">
             <Field
               label="Max per stock %"
@@ -224,12 +292,27 @@ export function Finder({
             </label>
           </div>
         </details>
-        <p>
-          {appetites[p.risk]} · up to {num(riskLimits[p.risk] * 100)}% annual
-          volatility · {rs((p.budget * p.max) / 100)} per stock ·{" "}
-          {rs((p.budget * p.loss) / 100)} combined stress allowance. Results
-          update as you edit.
-        </p>
+        {!sample ? (
+          <div className="limits">
+            <Contours />
+            <span>Position limit</span>
+            <strong>{rs((p.budget * p.max) / 100)}</strong>
+            <span>per stock · {p.max}% of budget</span>
+            <div>
+              Stress allowance <b>{rs((p.budget * p.loss) / 100)}</b>
+            </div>
+            <div>
+              Volatility ceiling <b>{Math.round(riskLimits[p.risk] * 100)}%</b>
+            </div>
+          </div>
+        ) : (
+          <p>
+            {appetites[p.risk]} · up to {num(riskLimits[p.risk] * 100)}% annual
+            volatility · {rs((p.budget * p.max) / 100)} per stock ·{" "}
+            {rs((p.budget * p.loss) / 100)} combined stress allowance. Results
+            update as you edit.
+          </p>
+        )}
         {p.days > 252 && (
           <p className="down">
             Only a 252-session review is supported by this history. Long-term
@@ -269,18 +352,22 @@ export function Finder({
         </section>
       ) : (
         <>
-          <section>
-            <div className="between">
+          <section className="scanResults">
+            <div id="findResults" aria-live="polite" className="between">
               <h2>
-                {free
-                  ? auto
-                    ? "NSE market scan"
-                    : "NSE research matches"
-                  : files
-                    ? "Historical matches · " + imported?.asOf
-                    : sample
-                      ? "Synthetic example"
-                      : "Upstox research matches"}
+                {auto && ready && data
+                  ? picks.length === 1
+                    ? "1 match"
+                    : picks.length + " matches"
+                  : free
+                    ? auto
+                      ? "NSE market scan"
+                      : "NSE research matches"
+                    : files
+                      ? "Historical matches · " + imported?.asOf
+                      : sample
+                        ? "Synthetic example"
+                        : "Upstox research matches"}
               </h2>
               {remote && (
                 <button
@@ -294,32 +381,28 @@ export function Finder({
             </div>
             {free && (
               <>
-                <p>
-                  <a
-                    className="link"
-                    target="_blank"
-                    rel="noreferrer"
-                    href="https://www.nse.in/nse-mcp"
-                  >
-                    NSE India · Official end-of-day feed ↗
-                  </a>
-                  Free for noncommercial learning. No login required. Checks
-                  every 30 minutes while this screen is visible. Unadjusted
-                  closing prices only. BSE requires Upstox or imported files.
-                </p>
-                <Tabs
-                  options={["Whole market", "My symbols"]}
-                  v={auto ? "Whole market" : "My symbols"}
-                  set={(v) => setAutomatic(v === "Whole market")}
-                />
-                {auto ? (
+                <details className="aboutFeed">
+                  <summary>About the NSE feed</summary>{" "}
+                  <p>
+                    <a
+                      className="link"
+                      target="_blank"
+                      rel="noreferrer"
+                      href="https://www.nse.in/nse-mcp"
+                    >
+                      NSE India · Official end-of-day feed ↗
+                    </a>
+                    Free for noncommercial learning. No login required. Checks
+                    every 30 minutes while this screen is visible. Unadjusted
+                    closing prices only. BSE requires Upstox or imported files.
+                  </p>
                   <p>
                     Automatically ranks NSE EQ stocks by trend, momentum and
-                    stability for your budget, duration and risk. Uses NSE daily
-                    closing reports and checks corporate actions before showing
-                    matches.
+                    stability. Whole market checks corporate actions before
+                    showing results.
                   </p>
-                ) : (
+                </details>
+                {!auto && (
                   <>
                     <form
                       className="flex gap-2 flex-wrap items-end"
@@ -393,33 +476,37 @@ export function Finder({
             {remote && result.isError ? (
               <p role="alert">{result.error.message}</p>
             ) : remote && result.isFetching ? (
-              <p role="status">Checking prices and daily histories…</p>
+              <p role="status">
+                Checking prices and daily histories…{" "}
+                {auto && "The first scan may take several minutes."}
+              </p>
             ) : (
               data && (
                 <>
                   {auto && wide.data ? (
                     <>
-                      <p>
-                        <b>Close as of {wide.data.date}</b> ·{" "}
-                        {wide.data.sessions} trading sessions
-                      </p>
-                      <div className="forms">
-                        {[
-                          [wide.data.requested, "NSE equities screened"],
-                          [wide.data.affordable, "Within position limit"],
-                          [wide.data.available, "Continuous histories"],
-                          [picks.length, "Portfolio matches"],
-                        ].map(([n, label]) => (
-                          <div key={label}>
-                            <small>{label}</small>
-                            <h2>{n.toLocaleString("en-IN")}</h2>
-                          </div>
-                        ))}
+                      <div className="scanStats">
+                        <span>
+                          <b>{wide.data.requested.toLocaleString("en-IN")}</b>{" "}
+                          screened
+                        </span>
+                        <span>
+                          <b>{wide.data.affordable.toLocaleString("en-IN")}</b>{" "}
+                          affordable
+                        </span>
+                        <span>
+                          <b>{wide.data.available.toLocaleString("en-IN")}</b>{" "}
+                          continuous histories
+                        </span>
+                        <span>
+                          Close as of {wide.data.date} · {wide.data.sessions}{" "}
+                          sessions
+                        </span>
                       </div>
-                      <p>
-                        {rs(p.budget - cash)} allocated including entry costs ·{" "}
-                        {rs(cash)} unallocated
-                      </p>
+                      <div className="cashSummary">
+                        <b>{rs(p.budget - cash)}</b> allocated with fees ·{" "}
+                        {rs(cash)} remaining
+                      </div>
                       {wide.data.excluded > 0 && (
                         <p>
                           {wide.data.excluded} candidates excluded after
@@ -508,101 +595,153 @@ export function Finder({
               )
             )}
           </section>
-          {(!remote || (!result.isError && !result.isFetching)) &&
-            picks.map((s, i) => (
-              <section className="match" key={s.isin}>
-                <div className="between">
-                  <div>
-                    <h2>
-                      {i + 1}. {s.name}
-                    </h2>
-                    <small>
-                      {free ? (
-                        "NSE · EQ"
-                      ) : (
-                        <>
-                          {s.listing.exchange} · {s.listing.symbol} · {s.isin}
-                        </>
-                      )}
-                    </small>
+          {ready && !sample && !!picks.length && (
+            <div className="quoteHead quoteLine">
+              <span>Company</span>
+              <span>Price</span>
+              <span>Entry range</span>
+              <span>Possible exit</span>
+              <span>Downside</span>
+              <span>Shares</span>
+              <span>Fit</span>
+            </div>
+          )}
+          {ready &&
+            picks.map((s, i) => {
+              const detail = (
+                <section className="match" key={s.isin}>
+                  <div className="between">
+                    <div>
+                      <h2>
+                        {i + 1}. {s.name}
+                      </h2>
+                      <small>
+                        {free ? (
+                          "NSE · EQ"
+                        ) : (
+                          <>
+                            {s.listing.exchange} · {s.listing.symbol} · {s.isin}
+                          </>
+                        )}
+                      </small>
+                    </div>
+                    <div className="badge">{s.score}/100 fit</div>
                   </div>
-                  <div className="badge">{s.score}/100 fit</div>
-                </div>
-                <p>
-                  {free
-                    ? "NSE close"
-                    : files
-                      ? "Imported close"
-                      : sample
-                        ? "Synthetic"
-                        : "Upstox"}{" "}
-                  · {rs(s.price)} ·{" "}
-                  {free ? (
-                    new Date(s.time).toISOString().slice(0, 10)
-                  ) : files ? (
-                    imported?.asOf
-                  ) : (
-                    <>
-                      {" "}
-                      {new Date(s.time).toLocaleString("en-IN", {
-                        timeZone: "Asia/Kolkata",
-                      })}{" "}
-                      IST{" "}
-                      {!sample && now - s.time > 900000
-                        ? " · Older than 15 minutes"
-                        : ""}
-                    </>
-                  )}{" "}
-                </p>
-                <div className="stats">
-                  <div>
-                    <small>Research entry</small>
-                    {rs(s.levels.entryLow)} – {rs(s.price)}
-                  </div>
-                  <div>
-                    <small>Possible exit · {s.levels.horizon} sessions</small>
-                    <span className="up">
-                      {rs(s.levels.exitLow)} – {rs(s.levels.exitHigh)}
-                    </span>
-                  </div>
-                  <div>
-                    <small>Downside scenario</small>
-                    <span className="down">
-                      {pct(-s.levels.downside * 100)} to{" "}
-                      {rs(s.price * (1 - s.levels.downside))}
-                    </span>
-                  </div>
-                </div>
-                <b>
-                  {s.units} shares · {rs(s.amount)} + {rs(s.cost)} entry costs
-                </b>
-                <p>
-                  Stressed loss including fees{" "}
-                  <span className="down">{rs(s.atRisk)}</span>. Worst observed
-                  drop {pct(-100 * s.levels.worst)}.
-                </p>
-                <b>Why it matched</b>
-                <p>
-                  The quote is {num(100 * s.trend)}% above its recent average of{" "}
-                  {rs(s.average)}. It gained {num(s.momentum * 100)}% versus the
-                  close {s.span} sessions back. Annual volatility of{" "}
-                  {num(s.vol * 100)}% fits your {num(s.ceiling * 100)}% ceiling.
-                  Average daily volume was{" "}
-                  {Math.round(s.volume).toLocaleString("en-IN")} shares.
-                </p>
-                <details>
-                  <summary>Score breakdown and evidence</summary>
                   <p>
-                    Trend {num(s.points.trend)} + momentum{" "}
-                    {num(s.points.momentum)} + stability{" "}
-                    {num(s.points.stability)} points, rounded. Based on{" "}
-                    {s.levels.windows} overlapping {s.levels.horizon}
-                    -session windows through {s.bars.at(-1)?.time}. A reversal
-                    or price gap could invalidate the setup.
+                    {free
+                      ? "NSE close"
+                      : files
+                        ? "Imported close"
+                        : sample
+                          ? "Synthetic"
+                          : "Upstox"}{" "}
+                    · {rs(s.price)} ·{" "}
+                    {free ? (
+                      new Date(s.time).toISOString().slice(0, 10)
+                    ) : files ? (
+                      imported?.asOf
+                    ) : (
+                      <>
+                        {" "}
+                        {new Date(s.time).toLocaleString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                        })}{" "}
+                        IST{" "}
+                        {!sample && now - s.time > 900000
+                          ? " · Older than 15 minutes"
+                          : ""}
+                      </>
+                    )}{" "}
                   </p>
+                  <div className="stats">
+                    <div>
+                      <small>Research entry</small>
+                      {rs(s.levels.entryLow)} – {rs(s.price)}
+                    </div>
+                    <div>
+                      <small>Possible exit · {s.levels.horizon} sessions</small>
+                      <span className="up">
+                        {rs(s.levels.exitLow)} – {rs(s.levels.exitHigh)}
+                      </span>
+                    </div>
+                    <div>
+                      <small>Downside scenario</small>
+                      <span className="down">
+                        {pct(-s.levels.downside * 100)} to{" "}
+                        {rs(s.price * (1 - s.levels.downside))}
+                      </span>
+                    </div>
+                  </div>
+                  <b>
+                    {s.units} shares · {rs(s.amount)} + {rs(s.cost)} entry costs
+                  </b>
+                  <p>
+                    Stressed loss including fees{" "}
+                    <span className="down">{rs(s.atRisk)}</span>. Worst observed
+                    drop {pct(-100 * s.levels.worst)}.
+                  </p>
+                  <b>Why it matched</b>
+                  <p>
+                    The quote is {num(100 * s.trend)}% above its recent average
+                    of {rs(s.average)}. It gained {num(s.momentum * 100)}%
+                    versus the close {s.span} sessions back. Annual volatility
+                    of {num(s.vol * 100)}% fits your {num(s.ceiling * 100)}%
+                    ceiling. Average daily volume was{" "}
+                    {Math.round(s.volume).toLocaleString("en-IN")} shares.
+                  </p>
+                  <details>
+                    <summary>Score breakdown and evidence</summary>
+                    <p>
+                      Trend {num(s.points.trend)} + momentum{" "}
+                      {num(s.points.momentum)} + stability{" "}
+                      {num(s.points.stability)} points, rounded. Based on{" "}
+                      {s.levels.windows} overlapping {s.levels.horizon}
+                      -session windows through {s.bars.at(-1)?.time}. A reversal
+                      or price gap could invalidate the setup.
+                    </p>
+                  </details>
+                </section>
+              );
+              if (sample) return detail;
+              return (
+                <details className="quote" key={s.isin}>
+                  <summary className="quoteLine">
+                    <span className="identifier">
+                      <strong>{s.listing.symbol}</strong>
+                      <small>
+                        {s.name.includes(" · ")
+                          ? s.name.split(" · ").at(-1)
+                          : s.name === s.listing.symbol
+                            ? s.listing.exchange
+                            : s.name}
+                      </small>
+                    </span>
+                    <span>{rs(s.price)}</span>
+                    <span>
+                      <small>Entry</small>
+                      {rs(s.levels.entryLow)} – {num(s.price)}
+                    </span>
+                    <span>
+                      <small>Possible exit</small>
+                      {rs(s.levels.exitLow)} – {num(s.levels.exitHigh)}
+                    </span>
+                    <span className="down">
+                      <small>Downside</small>
+                      {pct(-100 * s.levels.downside)}
+                    </span>
+                    <span>
+                      <small>Shares</small>
+                      {s.units}
+                    </span>
+                    <span className="fit">
+                      <b>{s.score}</b>/100
+                    </span>
+                    <ChevronDown />
+                  </summary>
+                  {detail}
                 </details>
-              </section>
-            ))}
+              );
+            })}
         </>
       )}
     </>

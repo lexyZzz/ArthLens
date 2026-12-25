@@ -59,6 +59,9 @@ import {
 import { Lab, Practice, Assistant, Planner, local } from "./tools";
 import "@fontsource-variable/inter";
 import "./styles.css";
+import "./pilot.css";
+import { PreviewHeader, Contours } from "./Preview";
+import { PilotContext } from "./ui";
 const pages = [
   "Dashboard",
   "Find My Stocks",
@@ -111,6 +114,9 @@ const useNav = create<{ page: number; go: (i: number) => void }>((set) => ({
 const risks = ["Conservative", "Moderate", "Aggressive", "Very aggressive"];
 type Row = ReturnType<typeof analyze>;
 function App() {
+  const preview = useNav(
+    (state) => !demo && (state.page === 0 || state.page === 1),
+  );
   const session = useQuery({
     queryKey: ["session"],
     queryFn: bootstrap,
@@ -152,7 +158,9 @@ function App() {
           <button onClick={() => q.refetch()}>Retry</button>
         </div>
       )}
-      <Workspace data={q.data} />
+      <PilotContext.Provider value={preview}>
+        <Workspace data={q.data} />
+      </PilotContext.Provider>
     </>
   ) : (
     <div className="animate-pulse p-12 text-white">
@@ -392,7 +400,11 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             <Change x={s.change} />
           </button>
           {!compact && (
-            <button title="Toggle watchlist" onClick={() => star(s)}>
+            <button
+              aria-pressed={pilot ? watch.includes(s.symbol) : undefined}
+              title="Toggle watchlist"
+              onClick={() => star(s)}
+            >
               <Star
                 size={17}
                 fill={watch.includes(s.symbol) ? "#edb949" : "none"}
@@ -537,6 +549,33 @@ function Workspace({ data }: { data: MarketSnapshot }) {
   const stockChoice = (
     <Select label="Company" options={names} v={current.symbol} set={pick} />
   );
+  const pilot = React.useContext(PilotContext);
+  const [menuX, anchor] = useState(0);
+  const menuRef = React.useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!pilot || !menu) return;
+    const trigger =
+      document.querySelector<HTMLButtonElement>(".pilotHeader .more");
+    const items = menuRef.current?.querySelectorAll("button");
+    items?.[0]?.focus();
+    function cycle(e: KeyboardEvent) {
+      if (!items || e.key !== "Tab") return;
+      const first = items[0],
+        last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", cycle);
+    return () => {
+      document.removeEventListener("keydown", cycle);
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [pilot, menu]);
   const watchPanel = (
     <section>
       <div className="between">
@@ -563,6 +602,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             key={s.symbol}
             onClick={() => index(s.symbol)}
             className="index"
+            aria-pressed={pilot ? s.symbol === idx : undefined}
           >
             <div>
               <b>{s.symbol}</b>
@@ -576,6 +616,29 @@ function Workspace({ data }: { data: MarketSnapshot }) {
           </button>
         ))}
       </div>
+      {pilot && data.breadth && (
+        <div className="breadth">
+          <b>Market breadth</b>
+          <span className="up">
+            {data.breadth.advances.toLocaleString("en-IN")} advancing
+          </span>
+          <div aria-hidden="true">
+            {[
+              data.breadth.advances,
+              data.breadth.unchanged,
+              data.breadth.declines,
+            ].map((n, i) => (
+              <i key={i} style={{ flex: n }} />
+            ))}
+          </div>
+          <span className="down">
+            {data.breadth.declines.toLocaleString("en-IN")} declining
+          </span>
+          <span>
+            {data.breadth.unchanged.toLocaleString("en-IN")} unchanged
+          </span>
+        </div>
+      )}
       <div className="dashboard">
         <Plot
           s={data.indices.find((s) => s.symbol === idx) ?? data.indices[0]}
@@ -586,12 +649,17 @@ function Workspace({ data }: { data: MarketSnapshot }) {
         <section>
           <div className="between">
             <h2>
-              {demo ? "Market movers" : "Movers · " + rows.length + " stocks"}
+              {demo
+                ? "Market movers"
+                : pilot
+                  ? "Market movers"
+                  : "Movers · " + rows.length + " stocks"}
             </h2>
             <button className="link" onClick={() => nav(2)}>
               View all <ChevronRight />
             </button>
           </div>
+          {pilot && <small>Across {rows.length} loaded stocks</small>}
           <Tabs
             options={["Gainers", "Losers", "Active"]}
             v={tab}
@@ -663,27 +731,30 @@ function Workspace({ data }: { data: MarketSnapshot }) {
               </button>
             ))}
           </div>
-          <p>
-            {data.breadth
-              ? "NSE breadth · " +
-                data.breadth.advances +
-                " advancing / " +
-                data.breadth.declines +
-                " declining / " +
-                data.breadth.unchanged +
-                " flat"
-              : "Loaded stocks · " +
-                rows.filter((s) => s.change > 0).length +
-                " advancing / " +
-                rows.filter((s) => s.change < 0).length +
-                " declining"}
-          </p>
+          {(!pilot || !data.breadth) && (
+            <p>
+              {data.breadth
+                ? "NSE breadth · " +
+                  data.breadth.advances +
+                  " advancing / " +
+                  data.breadth.declines +
+                  " declining / " +
+                  data.breadth.unchanged +
+                  " flat"
+                : "Loaded stocks · " +
+                  rows.filter((s) => s.change > 0).length +
+                  " advancing / " +
+                  rows.filter((s) => s.change < 0).length +
+                  " declining"}
+            </p>
+          )}
         </section>
         <section>
           <h2>Research ideas</h2>
           {list(ranked.filter((s) => s.eligible).slice(0, 3), false, true)}
         </section>
-        <section>
+        <section className={pilot ? "miniPlan" : undefined}>
+          {pilot && <Contours />}
           <h2>Portfolio preview</h2>
           <strong>{rs(spent)}</strong>
           <p>
@@ -697,7 +768,12 @@ function Workspace({ data }: { data: MarketSnapshot }) {
     </>
   );
   return (
-    <div className={light ? "app light" : "app"}>
+    <div
+      className={"app" + (light ? " light" : "") + (pilot ? " pilot" : "")}
+      style={
+        pilot ? ({ "--menuX": menuX + "px" } as React.CSSProperties) : undefined
+      }
+    >
       {menu && (
         <button
           className="shade"
@@ -705,7 +781,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
           aria-label="Close menu"
         />
       )}
-      <aside className={menu ? "show" : ""}>
+      <aside id="siteMenu" ref={menuRef} className={menu ? "show" : ""}>
         <div className="brand">
           <svg width="34" height="34" viewBox="0 0 36 36">
             <path fill="#538cff" d="M1 31 15 4h7L9 31z" />
@@ -745,91 +821,128 @@ function Workspace({ data }: { data: MarketSnapshot }) {
         </div>
       </aside>
       <main>
-        <header>
-          <button
-            className="mobile"
-            aria-label="Menu"
-            onClick={() => show(true)}
-          >
-            <Menu />
-          </button>
-          {page === 17 || privateFinder ? (
-            <button className="link" onClick={() => nav(0)}>
-              Back to dashboard
-            </button>
-          ) : (
-            <div className="search">
-              <Search />
-              <input
-                id="search"
-                placeholder={
-                  demo ? "Search demo stocks" : "Search loaded NSE stocks"
-                }
-                value={query}
-                onChange={(e) => search(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && rows.find(match))
-                    open(rows.find(match)!);
-                }}
-              />
-              <kbd>Ctrl K</kbd>
-              {query && (
-                <section>
-                  {list(rows.filter(match).slice(0, 6), true)}
-                  {!demo &&
-                    !rows.some(match) &&
-                    /^[a-zA-Z0-9][a-zA-Z0-9&.-]{0,19}$/.test(query.trim()) && (
-                      <button
-                        className="link"
-                        onClick={() => {
-                          const next = [
-                            query.trim().toUpperCase(),
-                            ...symbols.split(","),
-                          ]
-                            .slice(0, 10)
-                            .join(",");
-                          localStorage.setItem("arth.nseSymbols", next);
-                          setSymbols(next);
-                          setAutomatic(false);
-                          setSource("Free NSE");
-                          nav(1);
-                        }}
-                      >
-                        Scan {query.toUpperCase()} on NSE
-                      </button>
-                    )}
-                </section>
-              )}
-            </div>
-          )}
-          <div className="actions flex gap-5 items-center">
+        {pilot ? (
+          <PreviewHeader
+            menu={menu}
+            page={page}
+            nav={nav}
+            show={() => {
+              anchor(
+                document
+                  .querySelector(".pilotHeader .more")
+                  ?.getBoundingClientRect().left ?? 0,
+              );
+              show(true);
+            }}
+            light={light}
+            theme={theme}
+            hit={hit}
+            rows={rows}
+            open={open}
+            scan={(ticker) => {
+              const next = [...new Set([ticker, ...symbols.split(",")])]
+                .slice(0, 10)
+                .join(",");
+              localStorage.setItem("arth.nseSymbols", next);
+              setSymbols(next);
+              setAutomatic(false);
+              setSource("Free NSE");
+              nav(1);
+            }}
+          />
+        ) : (
+          <header>
             <button
-              className="demo"
-              onClick={() =>
-                demo
-                  ? location.assign("/")
-                  : page === 17
-                    ? (setSource(
-                        who()?.provider ? "Upstox · NSE & BSE" : "Free NSE",
-                      ),
-                      nav(1))
-                    : (setSource("Free NSE"), nav(1))
-              }
+              className="mobile"
+              aria-label="Menu"
+              onClick={() => show(true)}
             >
-              {page === 17 ? "Find My Stocks" : demo ? "Exit demo" : "Free NSE"}
+              <Menu />
             </button>
-            <button className="link" onClick={() => nav(14)}>
-              {who() ? "Account" : "Sign in"}
-            </button>
-            <Sync />
-            <button onClick={() => theme(!light)} title="Toggle theme">
-              {light ? <Moon /> : <Sun />}
-            </button>
-            <button title="Alerts" onClick={() => nav(13)}>
-              <Bell color={hit ? "#ffb454" : undefined} />
-            </button>
-          </div>
-        </header>
+            {page === 17 || privateFinder ? (
+              <button className="link" onClick={() => nav(0)}>
+                Back to dashboard
+              </button>
+            ) : (
+              <div className="search">
+                <Search />
+                <input
+                  id="search"
+                  placeholder={
+                    demo ? "Search demo stocks" : "Search loaded NSE stocks"
+                  }
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && rows.find(match))
+                      open(rows.find(match)!);
+                  }}
+                />
+                <kbd>Ctrl K</kbd>
+                {query && (
+                  <section>
+                    {list(rows.filter(match).slice(0, 6), true)}
+                    {!demo &&
+                      !rows.some(match) &&
+                      /^[a-zA-Z0-9][a-zA-Z0-9&.-]{0,19}$/.test(
+                        query.trim(),
+                      ) && (
+                        <button
+                          className="link"
+                          onClick={() => {
+                            const next = [
+                              query.trim().toUpperCase(),
+                              ...symbols.split(","),
+                            ]
+                              .slice(0, 10)
+                              .join(",");
+                            localStorage.setItem("arth.nseSymbols", next);
+                            setSymbols(next);
+                            setAutomatic(false);
+                            setSource("Free NSE");
+                            nav(1);
+                          }}
+                        >
+                          Scan {query.toUpperCase()} on NSE
+                        </button>
+                      )}
+                  </section>
+                )}
+              </div>
+            )}
+            <div className="actions flex gap-5 items-center">
+              <button
+                className="demo"
+                onClick={() =>
+                  demo
+                    ? location.assign("/")
+                    : page === 17
+                      ? (setSource(
+                          who()?.provider ? "Upstox · NSE & BSE" : "Free NSE",
+                        ),
+                        nav(1))
+                      : (setSource("Free NSE"), nav(1))
+                }
+              >
+                {page === 17
+                  ? "Find My Stocks"
+                  : demo
+                    ? "Exit demo"
+                    : "Free NSE"}
+              </button>
+              <button className="link" onClick={() => nav(14)}>
+                {who() ? "Account" : "Sign in"}
+              </button>
+              <Sync />
+              <button onClick={() => theme(!light)} title="Toggle theme">
+                {light ? <Moon /> : <Sun />}
+              </button>
+              <button title="Alerts" onClick={() => nav(13)}>
+                <Bell color={hit ? "#ffb454" : undefined} />
+              </button>
+            </div>
+          </header>
+        )}
         <article>
           <div className="between heading">
             <div>
@@ -841,7 +954,20 @@ function Workspace({ data }: { data: MarketSnapshot }) {
                     : pages[page]}
               </h1>
               <small>
-                {page === 17 || privateFinder ? (
+                {pilot && (page === 0 || source === "Free NSE") ? (
+                  <>
+                    <span className="eod">NSE</span> Market close ·{" "}
+                    {new Date(data.date + "T00:00:00Z").toLocaleDateString(
+                      "en-GB",
+                      {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      },
+                    )}
+                  </>
+                ) : page === 17 || privateFinder ? (
                   page === 1 && source === "Free NSE" ? (
                     "NSE India · End of day"
                   ) : page === 1 && source === "Import files" ? (
@@ -860,13 +986,21 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             </div>
             {page !== 1 && page !== 17 && (
               <button className="primary" onClick={() => nav(1)}>
-                <ScanSearch /> Find My Stocks
+                {pilot ? (
+                  <>
+                    Find stocks <ArrowRight />
+                  </>
+                ) : (
+                  <>
+                    <ScanSearch /> Find My Stocks
+                  </>
+                )}
               </button>
             )}
           </div>
           <motion.div
             key={page}
-            initial={{ opacity: 0.4 }}
+            initial={pilot ? false : { opacity: 0.4 }}
             animate={{ opacity: 1 }}
             className="stack"
           >
@@ -877,7 +1011,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             )}
             {page === 17 && <Markets />}
             {page === 0 && overview}
-            {page === 1 && (
+            {page === 1 && demo && (
               <div className="sourceTabs">
                 <Tabs
                   options={
@@ -892,6 +1026,8 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             )}
             {page === 1 && source !== "Demo rankings" && (
               <Finder
+                source={source}
+                setSource={setSource}
                 p={p}
                 update={update}
                 stocks={data.stocks}

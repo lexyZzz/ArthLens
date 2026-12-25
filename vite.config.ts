@@ -15,6 +15,6 @@ export default {
         "**/state/**",
       ],
     },
-    proxy: { "/api": "http://127.0.0.1:3100" },
+    proxy: { "/api": process.env.ARTHLENS_API || "http://127.0.0.1:3100" },
   },
 };
