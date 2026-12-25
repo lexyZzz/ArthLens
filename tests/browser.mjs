@@ -47,8 +47,7 @@ try {
   assert(await page.evaluate(() => document.body.scrollWidth <= 390));
   await page.setViewportSize({ width: 1440, height: 960 });
   for (let i = 1; i < 15; i++) {
-    if (i <= 2)
-      await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.locator("aside button").nth(i).click();
     await page.waitForSelector("h1");
     if (i === 1) {
@@ -105,6 +104,14 @@ try {
       await page.getByText("Upstox · NSE & BSE", { exact: true }).click();
       await page.getByText("Connect your private Upstox feed").waitFor();
     }
+    if (i === 2) {
+      const filter = page.getByLabel("Filter companies");
+      await filter.fill("INFY");
+      assert.equal(await page.locator("article .company").count(), 1);
+      await filter.clear();
+    }
+    if (i === 5) await page.getByText("Budget breakdown").waitFor();
+    if (i === 12) await page.getByText("Investment planner").waitFor();
     if (i === 3) assert.equal(await page.getByText("Max P/E").count(), 0);
     if (i === 4)
       assert(
@@ -114,7 +121,7 @@ try {
       );
     if (i === 7) await page.getByText("Historical risk ranges").waitFor();
     if (i === 8) await page.getByText("Historical comparison").waitFor();
-    if (i === 9) await page.getByText("My holdings").waitFor();
+    if (i === 9) await page.getByText("Priced holdings").waitFor();
     if (i === 10) await page.getByText(/Source · NSE India/).waitFor();
     if (i === 11) await page.getByText(/Rule-based answers from NSE/).waitFor();
     assert(
@@ -123,7 +130,8 @@ try {
       ),
     );
   }
-  await page.fill("#search", "infy");
+  await page.keyboard.press("Control+k");
+  await page.fill("dialog input", "infy");
   await page.keyboard.press("Enter");
   await page.getByTitle("Switch chart type").click();
   await page.waitForSelector("canvas");
@@ -142,7 +150,7 @@ try {
   await header("Account").waitFor();
   if (await page.locator(".pilotHeader").isVisible())
     await page.locator(".more").click();
-  await page.getByText("Holdings", { exact: true }).click();
+  await page.locator("aside").getByText("Holdings", { exact: true }).click();
   await page.getByLabel("Average cost ₹").fill("100");
   await page.getByText("Add holding", { exact: true }).click();
   await page.getByText("Saved", { exact: true }).waitFor();
@@ -154,7 +162,7 @@ try {
   await header("Account").waitFor();
   if (await page.locator(".pilotHeader").isVisible())
     await page.locator(".more").click();
-  await page.getByText("Holdings", { exact: true }).click();
+  await page.locator("aside").getByText("Holdings", { exact: true }).click();
   await page.getByText(/cost ₹100/).waitFor();
   await header("Account").click();
   await page.locator("summary").getByText("Delete account").click();
@@ -228,11 +236,14 @@ try {
     .getByText(/Synthetic EOD/)
     .first()
     .waitFor();
+  await demo.locator(".more").click();
   await demo.getByText("Paper Trading", { exact: true }).click();
   await demo.getByText("Virtual buy").click();
   await demo.getByText("Virtual sell").click();
+  await demo.locator(".more").click();
   await demo.locator("aside button").nth(8).click();
   await demo.getByText(/round trips/).waitFor();
+  await demo.locator(".more").click();
   await demo.locator("aside button").nth(7).click();
   await demo.getByText(/Mean absolute error/).waitFor();
   assert.deepEqual(errors, []);

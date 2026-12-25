@@ -1,3 +1,4 @@
+import { Metrics } from "./Workspace";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fees } from "../server/sim";
@@ -76,11 +77,14 @@ export function Lab({ forecast, s }: { forecast: boolean; s: Row }) {
             {d.version} · Walk-forward regression on 5 and 20-session returns ·{" "}
             {d.samples} tests · {d.date}
           </p>
-          <p>
-            Mean absolute error {pct(d.mae * 100)} vs unchanged{" "}
-            {pct(d.baseline * 100)} · RMSE {pct(d.rmse * 100)} · Direction
-            correct {num(d.direction * 100)}%
-          </p>
+          <Metrics
+            values={[
+              ["Mean absolute error", pct(d.mae * 100)],
+              ["Unchanged baseline", pct(d.baseline * 100)],
+              ["RMSE", pct(d.rmse * 100)],
+              ["Direction correct", num(d.direction * 100) + "%"],
+            ]}
+          />
           <p>
             {d.mae >= d.baseline
               ? "Failed to beat the baseline."
@@ -119,11 +123,13 @@ export function Lab({ forecast, s }: { forecast: boolean; s: Row }) {
             {d.trades} round trips · {d.wins} wins · {d.trades - d.wins}{" "}
             non-wins · average {num(d.holding)} sessions · costs {rs(d.cost)}
           </p>
-          <p>
-            Max drawdown {pct(d.drawdown * 100)} · Sharpe{" "}
-            {d.sharpe?.toFixed(2) ?? "—"} · profit factor{" "}
-            {d.profitFactor?.toFixed(2) ?? "—"}
-          </p>
+          <Metrics
+            values={[
+              ["Max drawdown", pct(d.drawdown * 100)],
+              ["Sharpe", d.sharpe?.toFixed(2) ?? "—"],
+              ["Profit factor", d.profitFactor?.toFixed(2) ?? "—"],
+            ]}
+          />
         </>
       )}
     </>
@@ -181,63 +187,89 @@ export function Practice({ rows }: { rows: Row[] }) {
     write("");
   }
   return (
-    <section>
-      {!orders.length && (
-        <Field label="Starting cash ₹" v={start} set={initial} />
-      )}
-      <h2>Virtual cash {rs(cash)}</h2>
-      <p>
-        Realised {rs(realized)} · Unrealised {rs(unrealized)}
-      </p>
-      <div className="forms">
-        <Select
-          label="Stock"
-          v={symbol}
-          set={pick}
-          options={rows.map((x) => x.symbol)}
+    <>
+      <section>
+        <Metrics
+          values={[
+            ["Virtual cash", rs(cash)],
+            ["Realised", rs(realized)],
+            ["Unrealised", rs(unrealized)],
+          ]}
         />
-        <Field label="Shares" v={qty} set={(x) => set(Math.floor(x))} />
-        <label>
-          Journal
-          <input value={note} onChange={(e) => write(e.target.value)} />
-        </label>
-      </div>
-      <p>
-        {rs(s.price)} per share · simulated charges {rs(qty * s.price * fees)}
-      </p>
-      <div className="flex gap-3">
-        <button
-          className="primary"
-          disabled={!qty || qty * s.price * (1 + fees) > cash}
-          onClick={() => place(qty)}
-        >
-          Virtual buy
-        </button>
-        <button
-          className="primary"
-          disabled={!qty || qty > (holdings.find((x) => x.r === s)?.units ?? 0)}
-          onClick={() => place(-qty)}
-        >
-          Virtual sell
-        </button>
-      </div>
-      <h2>Holdings</h2>
-      {holdings.map(({ r, units }) => (
-        <p key={r.symbol}>
-          {r.symbol} · {units} shares · {rs(units * r.price)}
-        </p>
-      ))}
-      <h2>Trade history</h2>
-      {!orders.length && <p>No virtual orders yet.</p>}
-      {orders
-        .slice()
-        .reverse()
-        .map((o, i) => (
-          <p key={i}>
-            {o.time} · {o.symbol} · {o.q} @ {rs(o.price)} · {o.note}
+      </section>
+      <div className="workspaceGrid">
+        <section>
+          <h2>Virtual order</h2>
+          {!orders.length && (
+            <Field label="Starting cash ₹" v={start} set={initial} />
+          )}
+          <div className="forms">
+            <Select
+              label="Stock"
+              v={symbol}
+              set={pick}
+              options={rows.map((x) => x.symbol)}
+            />
+            <Field label="Shares" v={qty} set={(x) => set(Math.floor(x))} />
+            <label>
+              Journal
+              <input value={note} onChange={(e) => write(e.target.value)} />
+            </label>
+          </div>
+          <p>
+            {rs(s.price)} per share · simulated charges{" "}
+            {rs(qty * s.price * fees)}
           </p>
-        ))}
-    </section>
+          <div className="flex gap-3">
+            <button
+              className="primary"
+              disabled={!qty || qty * s.price * (1 + fees) > cash}
+              onClick={() => place(qty)}
+            >
+              Virtual buy
+            </button>
+            <button
+              className="primary"
+              disabled={
+                !qty || qty > (holdings.find((x) => x.r === s)?.units ?? 0)
+              }
+              onClick={() => place(-qty)}
+            >
+              Virtual sell
+            </button>
+          </div>
+        </section>
+        <section>
+          <h2>Practice holdings</h2>
+          {!holdings.length && <p>Your virtual purchases will appear here.</p>}
+          {holdings.map(({ r, units }) => (
+            <p key={r.symbol}>
+              {r.symbol} · {units} shares · {rs(units * r.price)}
+            </p>
+          ))}
+        </section>
+      </div>
+      <section>
+        <h2>Trade history</h2>
+        {!orders.length && <p>No virtual orders yet.</p>}
+        {orders
+          .slice()
+          .reverse()
+          .map((o, i) => (
+            <div className="row" key={i}>
+              <div>
+                <b>{o.symbol}</b>
+                <small>
+                  {o.time} {o.note}
+                </small>
+              </div>
+              <div className={o.q > 0 ? "up" : "down"}>
+                {o.q > 0 ? "Buy" : "Sell"} {Math.abs(o.q)} × {rs(o.price)}
+              </div>
+            </div>
+          ))}
+      </section>
+    </>
   );
 }
 export function Planner() {
@@ -249,7 +281,23 @@ export function Planner() {
   for (let i = 0; i < months; i++) total = total * (1 + rate / 1200) + monthly;
   return (
     <section>
-      <h2>Small Capital Mode</h2>
+      <h2>Investment planner</h2>
+      <div className="projection">
+        <small>Hypothetical value before charges</small>
+        <strong>{rs(total)}</strong>
+        <div>
+          <span
+            style={{
+              width:
+                (total ? (100 * (cash + monthly * months)) / total : 0) + "%",
+            }}
+          />
+        </div>
+        <p>
+          Deposits {rs(cash + monthly * months)} · Growth{" "}
+          {rs(total - cash - monthly * months)}
+        </p>
+      </div>
       <div className="forms">
         <Field label="Initial ₹" v={cash} set={set} />
         <Field label="Monthly ₹" v={monthly} set={add} />
@@ -262,9 +310,8 @@ export function Planner() {
         />
       </div>
       <p>
-        Hypothetical value {rs(total)} before charges. Trading your starting
-        amount back and forth ten times costs about {rs(cash * fees * 20)} at
-        simulated rates, even if prices stay flat.
+        Trading your starting amount back and forth ten times costs about{" "}
+        {rs(cash * fees * 20)} at simulated rates, even if prices stay flat.
       </p>
     </section>
   );
@@ -336,6 +383,17 @@ export function Assistant({
         news connected.
       </p>
       <Tabs options={["Beginner", "Advanced"]} v={mode} set={choose} />
+      <div className="prompts">
+        {[
+          "Compare INFY and TCS",
+          "What is RSI?",
+          "What if prices drop 10%?",
+        ].map((x) => (
+          <button key={x} onClick={() => type(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
       <form
         className="flex gap-3"
         onSubmit={(e) => {
@@ -352,7 +410,9 @@ export function Assistant({
         <button className="primary">Ask</button>
       </form>
       {answers.map((x, i) => (
-        <p key={i}>{x}</p>
+        <p className="response" key={i}>
+          {x}
+        </p>
       ))}
     </section>
   );

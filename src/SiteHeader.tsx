@@ -16,7 +16,8 @@ import { Sync, who } from "./account";
 import type { Stock } from "../server/data";
 import { rs } from "./ui";
 
-export function PreviewHeader<T extends Stock>({
+export function SiteHeader<T extends Stock>({
+  demo,
   page,
   nav,
   show,
@@ -28,6 +29,7 @@ export function PreviewHeader<T extends Stock>({
   open,
   scan,
 }: {
+  demo: boolean;
   page: number;
   nav: (i: number) => void;
   menu: boolean;
@@ -46,7 +48,7 @@ export function PreviewHeader<T extends Stock>({
   const matches = rows
     .filter((s) => (s.symbol + " " + s.name).toUpperCase().includes(text))
     .slice(0, 6);
-  const valid = /^[A-Z0-9][A-Z0-9&.-]{0,19}$/.test(text);
+  const valid = !demo && /^[A-Z0-9][A-Z0-9&.-]{0,19}$/.test(text);
   function launch() {
     if (menu || dialog.current?.open) return;
     set("");
@@ -205,7 +207,13 @@ export function PreviewHeader<T extends Stock>({
               <X />
             </button>
           </div>
-          <small>{text ? "Matching stocks" : "Loaded NSE stocks"}</small>
+          <small>
+            {text
+              ? "Matching stocks"
+              : demo
+                ? "Demo stocks"
+                : "Loaded NSE stocks"}
+          </small>
           <div role="listbox" id="stocks" aria-label="Matching stocks">
             {matches.map((s, i) => (
               <button
@@ -227,7 +235,7 @@ export function PreviewHeader<T extends Stock>({
                 Scan {text} on NSE <ArrowUpRight />
               </button>
             ) : (
-              <p>No matches. Enter an NSE ticker.</p>
+              <p>No matching stocks.</p>
             ))}
         </div>
       </dialog>

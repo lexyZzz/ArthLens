@@ -1,7 +1,7 @@
 import type { Scan } from "../server/discovery";
 import { Events, Holdings, HistoryReview, RiskReview } from "./MarketTools";
 import { Finder } from "./Finder";
-import { Account, Markets, Sync, bootstrap, who } from "./account";
+import { Account, Markets, bootstrap } from "./account";
 import { indicators } from "./metrics";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,7 +12,7 @@ import {
   useQueries,
 } from "@tanstack/react-query";
 import { create } from "zustand";
-import { motion } from "framer-motion";
+
 import {
   LayoutDashboard,
   Compass,
@@ -28,10 +28,6 @@ import {
   GraduationCap,
   Bell,
   Settings,
-  Search,
-  Sun,
-  Moon,
-  Menu,
   ArrowRight,
   Plus,
   ScanSearch,
@@ -60,8 +56,9 @@ import { Lab, Practice, Assistant, Planner, local } from "./tools";
 import "@fontsource-variable/inter";
 import "./styles.css";
 import "./pilot.css";
-import { PreviewHeader, Contours } from "./Preview";
-import { PilotContext } from "./ui";
+import { SiteHeader, Contours } from "./SiteHeader";
+import { Metrics, Allocation, Guide } from "./Workspace";
+import "./workspace.css";
 const pages = [
   "Dashboard",
   "Find My Stocks",
@@ -106,17 +103,47 @@ if (!demo) {
   pages[9] = "Holdings";
   pages[10] = "Corporate actions";
 }
-const openNse = new URLSearchParams(location.search).get("view") === "nse";
+const routes = [
+  "",
+  "nse",
+  "explore",
+  "screener",
+  "compare",
+  "portfolio",
+  "watchlist",
+  demo ? "predictions" : "risk",
+  demo ? "backtest" : "history",
+  demo ? "practice" : "holdings",
+  demo ? "news" : "events",
+  "assist",
+  "learn",
+  "alerts",
+  "settings",
+  "stock",
+  "status",
+  "providers",
+];
+function readPage() {
+  return Math.max(
+    0,
+    routes.indexOf(new URLSearchParams(location.search).get("view") ?? ""),
+  );
+}
 const useNav = create<{ page: number; go: (i: number) => void }>((set) => ({
-  page: openNse ? 1 : 0,
-  go: (page) => set({ page }),
+  page: readPage(),
+  go: (page) => {
+    const url = new URL(location.href);
+    if (page) url.searchParams.set("view", routes[page]);
+    else url.searchParams.delete("view");
+    if (page !== 15) url.searchParams.delete("symbol");
+    if (url.href !== location.href) window.history.pushState(null, "", url);
+    set({ page });
+  },
 }));
+
 const risks = ["Conservative", "Moderate", "Aggressive", "Very aggressive"];
 type Row = ReturnType<typeof analyze>;
 function App() {
-  const preview = useNav(
-    (state) => !demo && (state.page === 0 || state.page === 1),
-  );
   const session = useQuery({
     queryKey: ["session"],
     queryFn: bootstrap,
@@ -158,9 +185,7 @@ function App() {
           <button onClick={() => q.refetch()}>Retry</button>
         </div>
       )}
-      <PilotContext.Provider value={preview}>
-        <Workspace data={q.data} />
-      </PilotContext.Provider>
+      <Workspace data={q.data} />
     </>
   ) : (
     <div className="animate-pulse p-12 text-white">
@@ -193,7 +218,9 @@ function Workspace({ data }: { data: MarketSnapshot }) {
     [query, search] = useState(""),
     [idx, index] = useState("NIFTY 50"),
     [tab, select] = useState("Gainers"),
-    [symbol, pick] = useState("RELIANCE"),
+    [symbol, pick] = useState(
+      new URLSearchParams(location.search).get("symbol") || "RELIANCE",
+    ),
     [peer, compare] = useState("TCS"),
     [filter, screen] = local("filter", {
       preset: "All stocks",
@@ -337,9 +364,8 @@ function Workspace({ data }: { data: MarketSnapshot }) {
     spent = plan.reduce((a, x) => a + x.value, 0);
   const current = rows.find((x) => x.symbol === symbol) ?? rows[0],
     chosen = rows.filter((x) => watch.includes(x.symbol));
-  const hit =
-    threshold > 0 &&
-    (rows.find((x) => x.symbol === tracked)?.price ?? 0) >= threshold;
+  const trackedPrice = rows.find((x) => x.symbol === tracked)?.price;
+  const hit = threshold > 0 && (trackedPrice ?? 0) >= threshold;
   function nav(i: number) {
     go(i);
     search("");
@@ -349,6 +375,9 @@ function Workspace({ data }: { data: MarketSnapshot }) {
   function open(s: Row) {
     pick(s.symbol);
     nav(15);
+    const url = new URL(location.href);
+    url.searchParams.set("symbol", s.symbol);
+    window.history.replaceState(null, "", url);
   }
   function star(s: Row) {
     save(
@@ -363,19 +392,32 @@ function Workspace({ data }: { data: MarketSnapshot }) {
       .includes(query.trim().toLowerCase());
   }
   useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        search("");
-        show(false);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        document.getElementById("search")?.focus();
-      }
+    function back() {
+      useNav.setState({ page: readPage() });
+      pick(new URLSearchParams(location.search).get("symbol") || "RELIANCE");
+      show(false);
+      search("");
     }
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape") show(false);
+    }
+    window.addEventListener("popstate", back);
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("keydown", key);
+    };
   }, []);
+  const listingSearch = (
+    <input
+      type="search"
+      aria-label="Filter companies"
+      placeholder="Filter by company or ticker"
+      value={query}
+      onChange={(e) => search(e.target.value)}
+    />
+  );
+
   function list(items: Row[], compact = false, score = false) {
     return items.length ? (
       items.map((s) => (
@@ -401,7 +443,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
           </button>
           {!compact && (
             <button
-              aria-pressed={pilot ? watch.includes(s.symbol) : undefined}
+              aria-pressed={watch.includes(s.symbol)}
               title="Toggle watchlist"
               onClick={() => star(s)}
             >
@@ -549,11 +591,11 @@ function Workspace({ data }: { data: MarketSnapshot }) {
   const stockChoice = (
     <Select label="Company" options={names} v={current.symbol} set={pick} />
   );
-  const pilot = React.useContext(PilotContext);
+
   const [menuX, anchor] = useState(0);
   const menuRef = React.useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!pilot || !menu) return;
+    if (!menu) return;
     const trigger =
       document.querySelector<HTMLButtonElement>(".pilotHeader .more");
     const items = menuRef.current?.querySelectorAll("button");
@@ -575,7 +617,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
       document.removeEventListener("keydown", cycle);
       trigger?.focus({ preventScroll: true });
     };
-  }, [pilot, menu]);
+  }, [menu]);
   const watchPanel = (
     <section>
       <div className="between">
@@ -602,7 +644,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             key={s.symbol}
             onClick={() => index(s.symbol)}
             className="index"
-            aria-pressed={pilot ? s.symbol === idx : undefined}
+            aria-pressed={s.symbol === idx}
           >
             <div>
               <b>{s.symbol}</b>
@@ -616,7 +658,7 @@ function Workspace({ data }: { data: MarketSnapshot }) {
           </button>
         ))}
       </div>
-      {pilot && data.breadth && (
+      {data.breadth && (
         <div className="breadth">
           <b>Market breadth</b>
           <span className="up">
@@ -648,18 +690,12 @@ function Workspace({ data }: { data: MarketSnapshot }) {
         {watchPanel}
         <section>
           <div className="between">
-            <h2>
-              {demo
-                ? "Market movers"
-                : pilot
-                  ? "Market movers"
-                  : "Movers · " + rows.length + " stocks"}
-            </h2>
+            <h2>Market movers</h2>
             <button className="link" onClick={() => nav(2)}>
               View all <ChevronRight />
             </button>
           </div>
-          {pilot && <small>Across {rows.length} loaded stocks</small>}
+          {<small>Across {rows.length} loaded stocks</small>}
           <Tabs
             options={["Gainers", "Losers", "Active"]}
             v={tab}
@@ -731,21 +767,13 @@ function Workspace({ data }: { data: MarketSnapshot }) {
               </button>
             ))}
           </div>
-          {(!pilot || !data.breadth) && (
+          {!data.breadth && (
             <p>
-              {data.breadth
-                ? "NSE breadth · " +
-                  data.breadth.advances +
-                  " advancing / " +
-                  data.breadth.declines +
-                  " declining / " +
-                  data.breadth.unchanged +
-                  " flat"
-                : "Loaded stocks · " +
-                  rows.filter((s) => s.change > 0).length +
-                  " advancing / " +
-                  rows.filter((s) => s.change < 0).length +
-                  " declining"}
+              {"Loaded stocks · " +
+                rows.filter((s) => s.change > 0).length +
+                " advancing / " +
+                rows.filter((s) => s.change < 0).length +
+                " declining"}
             </p>
           )}
         </section>
@@ -753,8 +781,8 @@ function Workspace({ data }: { data: MarketSnapshot }) {
           <h2>Research ideas</h2>
           {list(ranked.filter((s) => s.eligible).slice(0, 3), false, true)}
         </section>
-        <section className={pilot ? "miniPlan" : undefined}>
-          {pilot && <Contours />}
+        <section className={"miniPlan"}>
+          {<Contours />}
           <h2>Portfolio preview</h2>
           <strong>{rs(spent)}</strong>
           <p>
@@ -769,10 +797,11 @@ function Workspace({ data }: { data: MarketSnapshot }) {
   );
   return (
     <div
-      className={"app" + (light ? " light" : "") + (pilot ? " pilot" : "")}
-      style={
-        pilot ? ({ "--menuX": menuX + "px" } as React.CSSProperties) : undefined
+      className={
+        "app pilot" + (light ? " light" : "") + (demo ? " sandbox" : "")
       }
+      data-page={routes[page]}
+      style={{ "--menuX": menuX + "px" } as React.CSSProperties}
     >
       {menu && (
         <button
@@ -812,137 +841,52 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             </button>
           </React.Fragment>
         ))}
-        <div className="user">
-          <span>AL</span>
-          <div>
-            {who() ? "Signed in" : "Guest investor"}
-            <small>{who() ? "Database workspace" : "Browser workspace"}</small>
-          </div>
-        </div>
+        <button
+          className="workspaceLink"
+          onClick={() =>
+            location.assign(demo ? "/" : "/?mode=demo&view=practice")
+          }
+        >
+          <Wallet />
+          {demo ? "Exit demo" : "Try paper trading"} <ArrowRight />
+        </button>
       </aside>
       <main>
-        {pilot ? (
-          <PreviewHeader
-            menu={menu}
-            page={page}
-            nav={nav}
-            show={() => {
-              anchor(
-                document
-                  .querySelector(".pilotHeader .more")
-                  ?.getBoundingClientRect().left ?? 0,
-              );
-              show(true);
-            }}
-            light={light}
-            theme={theme}
-            hit={hit}
-            rows={rows}
-            open={open}
-            scan={(ticker) => {
-              const next = [...new Set([ticker, ...symbols.split(",")])]
-                .slice(0, 10)
-                .join(",");
-              localStorage.setItem("arth.nseSymbols", next);
-              setSymbols(next);
-              setAutomatic(false);
-              setSource("Free NSE");
-              nav(1);
-            }}
-          />
-        ) : (
-          <header>
-            <button
-              className="mobile"
-              aria-label="Menu"
-              onClick={() => show(true)}
-            >
-              <Menu />
-            </button>
-            {page === 17 || privateFinder ? (
-              <button className="link" onClick={() => nav(0)}>
-                Back to dashboard
-              </button>
-            ) : (
-              <div className="search">
-                <Search />
-                <input
-                  id="search"
-                  placeholder={
-                    demo ? "Search demo stocks" : "Search loaded NSE stocks"
-                  }
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && rows.find(match))
-                      open(rows.find(match)!);
-                  }}
-                />
-                <kbd>Ctrl K</kbd>
-                {query && (
-                  <section>
-                    {list(rows.filter(match).slice(0, 6), true)}
-                    {!demo &&
-                      !rows.some(match) &&
-                      /^[a-zA-Z0-9][a-zA-Z0-9&.-]{0,19}$/.test(
-                        query.trim(),
-                      ) && (
-                        <button
-                          className="link"
-                          onClick={() => {
-                            const next = [
-                              query.trim().toUpperCase(),
-                              ...symbols.split(","),
-                            ]
-                              .slice(0, 10)
-                              .join(",");
-                            localStorage.setItem("arth.nseSymbols", next);
-                            setSymbols(next);
-                            setAutomatic(false);
-                            setSource("Free NSE");
-                            nav(1);
-                          }}
-                        >
-                          Scan {query.toUpperCase()} on NSE
-                        </button>
-                      )}
-                  </section>
-                )}
-              </div>
-            )}
-            <div className="actions flex gap-5 items-center">
-              <button
-                className="demo"
-                onClick={() =>
-                  demo
-                    ? location.assign("/")
-                    : page === 17
-                      ? (setSource(
-                          who()?.provider ? "Upstox · NSE & BSE" : "Free NSE",
-                        ),
-                        nav(1))
-                      : (setSource("Free NSE"), nav(1))
-                }
-              >
-                {page === 17
-                  ? "Find My Stocks"
-                  : demo
-                    ? "Exit demo"
-                    : "Free NSE"}
-              </button>
-              <button className="link" onClick={() => nav(14)}>
-                {who() ? "Account" : "Sign in"}
-              </button>
-              <Sync />
-              <button onClick={() => theme(!light)} title="Toggle theme">
-                {light ? <Moon /> : <Sun />}
-              </button>
-              <button title="Alerts" onClick={() => nav(13)}>
-                <Bell color={hit ? "#ffb454" : undefined} />
-              </button>
-            </div>
-          </header>
+        <SiteHeader
+          demo={demo}
+          menu={menu}
+          page={page}
+          nav={nav}
+          show={() => {
+            anchor(
+              document
+                .querySelector(".pilotHeader .more")
+                ?.getBoundingClientRect().left ?? 0,
+            );
+            show(true);
+          }}
+          light={light}
+          theme={theme}
+          hit={hit}
+          rows={rows}
+          open={open}
+          scan={(ticker) => {
+            const next = [...new Set([ticker, ...symbols.split(",")])]
+              .slice(0, 10)
+              .join(",");
+            localStorage.setItem("arth.nseSymbols", next);
+            setSymbols(next);
+            setAutomatic(false);
+            setSource("Free NSE");
+            nav(1);
+          }}
+        />
+        {demo && (
+          <div className="demoStrip">
+            Practice mode · Synthetic prices <a href="/">Exit demo ↗</a>
+          </div>
         )}
+
         <article>
           <div className="between heading">
             <div>
@@ -954,7 +898,9 @@ function Workspace({ data }: { data: MarketSnapshot }) {
                     : pages[page]}
               </h1>
               <small>
-                {pilot && (page === 0 || source === "Free NSE") ? (
+                {!demo &&
+                page !== 17 &&
+                (page !== 1 || source === "Free NSE") ? (
                   <>
                     <span className="eod">NSE</span> Market close ·{" "}
                     {new Date(data.date + "T00:00:00Z").toLocaleDateString(
@@ -986,22 +932,13 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             </div>
             {page !== 1 && page !== 17 && (
               <button className="primary" onClick={() => nav(1)}>
-                {pilot ? (
-                  <>
-                    Find stocks <ArrowRight />
-                  </>
-                ) : (
-                  <>
-                    <ScanSearch /> Find My Stocks
-                  </>
-                )}
+                Find stocks <ArrowRight />
               </button>
             )}
           </div>
-          <motion.div
+          <div
             key={page}
-            initial={pilot ? false : { opacity: 0.4 }}
-            animate={{ opacity: 1 }}
+
             className="stack"
           >
             {!demo && !!data.missing?.length && (
@@ -1185,7 +1122,8 @@ function Workspace({ data }: { data: MarketSnapshot }) {
                     ? "All demo listings"
                     : "NSE · " + rows.length + " tracked listings"}
                 </h2>
-                {list(movers)}
+                {listingSearch}
+                {list(movers.filter(match))}
               </section>
             )}
             {page === 3 && (
@@ -1227,7 +1165,28 @@ function Workspace({ data }: { data: MarketSnapshot }) {
                       ),
                   )}
                 </div>
-                <p>Filters saved on this device · 0 disables a filter</p>
+                <div className="between">
+                  <p>
+                    {selected.length} of {rows.length} stocks · 0 disables a
+                    filter
+                  </p>
+                  <button
+                    className="link"
+                    onClick={() =>
+                      screen({
+                        preset: "All stocks",
+                        price: 0,
+                        pe: 0,
+                        score: 0,
+                        rsi: 0,
+                        sector: "All",
+                        vol: 0,
+                      })
+                    }
+                  >
+                    Reset filters
+                  </button>
+                </div>
                 {list(selected, false, true)}
               </section>
             )}
@@ -1249,78 +1208,93 @@ function Workspace({ data }: { data: MarketSnapshot }) {
               </>
             )}
             {page === 5 && (
-              <section>
-                <div className="between">
-                  <h2>Hypothetical allocation</h2>
-                  <Select
-                    options={[
-                      "Equal weight",
-                      "Inverse volatility",
-                      "Risk adjusted",
-                    ]}
-                    v={p.method}
-                    set={(method) => update({ method })}
-                  />
-                </div>
-                <p>
-                  {rs(p.budget)} · {risks[p.risk]} · {p.days} sessions · one
-                  stock per sector
-                  {!demo &&
-                    " · based on all loaded NSE stocks with sufficient history"}
-                </p>
-                {!plan.length && (
-                  <p>Hold cash. No whole-share allocation fits.</p>
-                )}
-                {plan.map((s) => (
-                  <div key={s.symbol}>
-                    {list([s], false, true)}
-                    <p>
-                      {s.units} shares × {rs(s.price)} = {rs(s.value)} ·{" "}
-                      {num((100 * s.value) / p.budget)}% · {s.signal}
-                    </p>
+              <div className="workspaceGrid">
+                <section>
+                  <div className="between">
+                    <h2>Hypothetical allocation</h2>
+                    <Select
+                      options={[
+                        "Equal weight",
+                        "Inverse volatility",
+                        "Risk adjusted",
+                      ]}
+                      v={p.method}
+                      set={(method) => update({ method })}
+                    />
                   </div>
-                ))}
-                <h2>Cash remaining · {rs(p.budget - spent * (1 + fees))}</h2>
-                <p>
-                  Entry fees {rs(spent * fees)} · Stressed decline{" "}
-                  {rs(
-                    plan.reduce(
-                      (a, s) => a + s.value * (s.stress + 2 * fees),
-                      0,
-                    ),
-                  )}{" "}
-                  · Annual volatility{" "}
-                  {portfolioVolatility(plan, p.budget)?.toFixed(2) ??
-                    "Unavailable"}
-                  %
-                </p>
-                <p>
-                  {demo
-                    ? "Stress assumes two standard deviations scaled to at most one year plus fees."
-                    : "Stress uses historical downside over your review period plus illustrative fees. Only stocks meeting the price and risk screen qualify."}{" "}
-                  Losses may exceed this.
-                </p>
-              </section>
+                  <p>
+                    {rs(p.budget)} · {risks[p.risk]} · {p.days} sessions · one
+                    stock per sector
+                    {!demo &&
+                      " · based on all loaded NSE stocks with sufficient history"}
+                  </p>
+                  {!plan.length && (
+                    <p>Hold cash. No whole-share allocation fits.</p>
+                  )}
+                  {plan.map((s) => (
+                    <div key={s.symbol}>
+                      {list([s], false, true)}
+                      <p>
+                        {s.units} shares × {rs(s.price)} = {rs(s.value)} ·{" "}
+                        {num((100 * s.value) / p.budget)}% · {s.signal}
+                      </p>
+                    </div>
+                  ))}
+                  <h2>Cash remaining · {rs(p.budget - spent * (1 + fees))}</h2>
+                  <p>
+                    Entry fees {rs(spent * fees)} · Stressed decline{" "}
+                    {rs(
+                      plan.reduce(
+                        (a, s) => a + s.value * (s.stress + 2 * fees),
+                        0,
+                      ),
+                    )}{" "}
+                    · Annual volatility{" "}
+                    {portfolioVolatility(plan, p.budget)?.toFixed(2) ??
+                      "Unavailable"}
+                    %
+                  </p>
+                  <p>
+                    {demo
+                      ? "Stress assumes two standard deviations scaled to at most one year plus fees."
+                      : "Stress uses historical downside over your review period plus illustrative fees. Only stocks meeting the price and risk screen qualify."}{" "}
+                    Losses may exceed this.
+                  </p>
+                </section>
+                <Allocation
+                  items={plan}
+                  budget={p.budget}
+                  invested={spent}
+                  fees={spent * fees}
+                />
+              </div>
             )}
             {page === 6 && (
-              <section>
-                <h2>Saved companies</h2>
-                {watch
-                  .filter((x) => !names.includes(x))
-                  .map((x) => (
-                    <p key={x}>
-                      {x} · Unavailable in current selection{" "}
-                      <button
-                        onClick={() => save(watch.filter((y) => x !== y))}
-                      >
-                        Remove
-                      </button>
-                    </p>
-                  ))}
-                {list(chosen)}
-                <h2>Add companies</h2>
-                {list(rows.filter((x) => !watch.includes(x.symbol)))}
-              </section>
+              <div className="split">
+                <section>
+                  <h2>Saved companies</h2>
+                  {watch
+                    .filter((x) => !names.includes(x))
+                    .map((x) => (
+                      <p key={x}>
+                        {x} · Unavailable in current selection{" "}
+                        <button
+                          onClick={() => save(watch.filter((y) => x !== y))}
+                        >
+                          Remove
+                        </button>
+                      </p>
+                    ))}
+                  {list(chosen)}
+                </section>
+                <section>
+                  <h2>Add companies</h2>
+                  {listingSearch}
+                  {list(
+                    rows.filter((x) => !watch.includes(x.symbol) && match(x)),
+                  )}
+                </section>
+              </div>
             )}
             {!demo && [7, 8].includes(page) && (
               <>
@@ -1374,26 +1348,33 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             {page === 12 && (
               <>
                 <Planner />
-                <section>
-                  <h2>Research basics</h2>
-                  <p>
-                    RSI compares recent gains with losses. A high reading alone
-                    cannot predict a reversal.
-                  </p>
-                  <p>
-                    Volatility measures how widely returns vary. Drawdown
-                    measures the fall from a previous peak.
-                  </p>
-                  <p>
-                    P/E compares price with earnings per share. Lower prices
-                    alone do not imply better value.
-                  </p>
-                </section>
+                <Guide />
               </>
             )}
             {page === 13 && (
               <section>
                 <h2>In-app price check</h2>
+                <Metrics
+                  values={[
+                    [
+                      tracked,
+                      trackedPrice !== undefined
+                        ? rs(trackedPrice)
+                        : "Unavailable",
+                    ],
+                    ["Threshold", threshold ? rs(threshold) : "Off"],
+                    [
+                      "Status",
+                      !threshold
+                        ? "Disabled"
+                        : !names.includes(tracked)
+                          ? "Unavailable"
+                          : hit
+                            ? "Reached"
+                            : "Below target",
+                    ],
+                  ]}
+                />
                 <div className="forms">
                   <Select
                     label="Company"
@@ -1408,14 +1389,6 @@ function Workspace({ data }: { data: MarketSnapshot }) {
                   />
                 </div>
                 <p>
-                  {!threshold
-                    ? "Disabled"
-                    : !names.includes(tracked)
-                      ? "Stock unavailable"
-                      : hit
-                        ? "Threshold reached"
-                        : "Below threshold"}{" "}
-                  ·{" "}
                   {demo
                     ? "Demo snapshot"
                     : "NSE close " +
@@ -1431,6 +1404,11 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             {page === 14 && (
               <section>
                 <h2>Workspace</h2>
+                {!demo && (
+                  <button className="link" onClick={() => nav(17)}>
+                    Manage NSE &amp; BSE connection <ArrowRight />
+                  </button>
+                )}
                 <p>
                   {demo
                     ? "Demo uses generated prices and paper trades."
@@ -1481,17 +1459,21 @@ function Workspace({ data }: { data: MarketSnapshot }) {
             {page === 16 && (
               <section>
                 <h2>Local service snapshot</h2>
-                <p>
-                  Market API connected · {rows.length} companies · {data.mode} ·{" "}
-                  {data.date} · {current.symbol} has {current.bars.length}{" "}
-                  observations
-                </p>
+                <Metrics
+                  values={[
+                    ["Companies", rows.length],
+                    [current.symbol + " observations", current.bars.length],
+                    ["Latest close", data.date],
+                  ]}
+                />
+                <p>Market API connected · {data.mode}</p>
+
                 <button className="link" onClick={() => nav(7)}>
                   {demo ? "Model performance" : "Risk ranges"}
                 </button>
               </section>
             )}
-          </motion.div>
+          </div>
           {!demo || page === 17 || privateFinder ? (
             <footer>
               Private educational research · NSE India · End-of-day data may

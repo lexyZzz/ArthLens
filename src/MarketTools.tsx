@@ -1,3 +1,4 @@
+import { Metrics } from "./Workspace";
 import { useState } from "react";
 
 import type { Stock } from "../server/data";
@@ -36,7 +37,15 @@ export function Holdings({
   }
   return (
     <section>
-      <h2>My holdings</h2>
+      <h2>Priced holdings</h2>
+      <Metrics
+        values={[
+          ["Cost basis", rs(basis)],
+          ["Market value", rs(total)],
+          ["Unrealised change", rs(total - basis)],
+        ]}
+      />
+      <h2>Record a holding</h2>
       <p>
         Enter shares you already own and your average cost per share. Values use
         the last NSE close. No trading or brokerage connection.
@@ -63,10 +72,7 @@ export function Holdings({
       >
         {positions[symbol] ? "Replace holding" : "Add holding"}
       </button>
-      <p>
-        Priced holdings · {rs(total)} · Unrealised change {rs(total - basis)}{" "}
-        before taxes, fees and dividends
-      </p>
+      <p>Values shown before taxes, fees and dividends</p>
       {marked.map((s) => (
         <div className="row" key={s.symbol}>
           <div>
@@ -198,12 +204,25 @@ export function RiskReview({ s, days }: { s: Stock; days: number }) {
   );
 }
 export function Events({ stocks }: { stocks: Stock[] }) {
+  const [filter, search] = useState("");
   const events = stocks
     .flatMap((s) => (s.events ?? []).map((e) => ({ ...e, symbol: s.symbol })))
+    .filter((e) =>
+      [e.symbol, e.purpose, e.actionType, e.exDate]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.trim().toLowerCase()),
+    )
     .sort((a, b) => b.exDate.localeCompare(a.exDate));
   return (
     <section>
-      <h2>Corporate actions</h2>
+      <input
+        type="search"
+        aria-label="Filter actions"
+        placeholder="Search ticker, event or date"
+        value={filter}
+        onChange={(e) => search(e.target.value)}
+      />
       <p>
         Source · NSE India, by ex-date for the loaded stocks. Coverage follows
         each stock’s available history. No external news or sentiment feed.

@@ -1,0 +1,328 @@
+.pilot aside .workspaceLink {
+  color: var(--blue);
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+}
+@media (min-width: 821px) {
+  .pilot aside.show {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 490px;
+    left: clamp(10px, calc(var(--menuX) - 206px), calc(100vw - 506px));
+    transform-origin: top center;
+  }
+  .pilot aside h4,
+  .workspaceLink {
+    grid-column: 1/-1;
+  }
+}
+.demoStrip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 4px;
+  font-size: 13px;
+  background: var(--active);
+  color: var(--fg);
+}
+.demoStrip a {
+  color: var(--blue);
+  font-weight: 600;
+}
+.pilot:not([data-page=""], [data-page="nse"]) .stack {
+  font-variant-numeric: tabular-nums;
+}
+.pilot :is(.metrics, .stats) > div {
+  overflow-wrap: anywhere;
+}
+.pilot:not([data-page=""], [data-page="nse"]) .stats > div,
+.metrics > div {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 16px;
+  font-weight: 600;
+}
+.pilot:not([data-page=""], [data-page="nse"]) .stats small,
+.metrics small,
+.projection small,
+.allocationRing small {
+  display: block;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.pilot :is(.metrics, .stats) {
+  gap: 10px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  margin: 18px 0;
+}
+.metrics strong {
+  font-size: clamp(18px, 1.65vw, 25px);
+  letter-spacing: -0.04em;
+}
+.pilot[data-page="practice"] .stack > section:first-child .metrics {
+  margin: 0;
+}
+.pilot[data-page="practice"] .workspaceGrid .forms,
+.pilot[data-page="learn"] .forms {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pilot[data-page="practice"] .forms label:last-child {
+  grid-column: 1/-1;
+}
+.pilot[data-page="practice"] .workspaceGrid .primary:last-child {
+  background: var(--active);
+  color: var(--blue);
+}
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.pilot:is([data-page="learn"], [data-page="settings"]) .stack {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.pilot .stack > * {
+  min-width: 0;
+}
+.pilot .stack > .syncError,
+.pilot .stack > p {
+  grid-column: 1/-1;
+}
+.allocationRing {
+  width: min(208px, 90%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin: 24px auto;
+}
+.allocationRing > div {
+  width: 81%;
+  height: 81%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: var(--panel);
+  border-radius: 50%;
+}
+.allocationRing strong,
+.projection strong {
+  display: block;
+  font-size: 32px;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.legendRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.legendRow i {
+  height: 10px;
+  width: 10px;
+  border-radius: 3px;
+}
+.legendRow b {
+  margin-left: auto;
+  font-weight: 550;
+}
+.legendRow:is(:hover, :focus-visible),
+.pilot .stack .row:hover {
+  background: var(--tint);
+}
+.pilot .stack input[type="search"] {
+  max-width: 410px;
+  margin: 10px 0 16px;
+}
+.pilot[data-page="compare"] .stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pilot[data-page="risk"] .stats > div {
+  font-size: 18px;
+}
+.pilot[data-page="risk"] .stats > div:nth-child(n + 3) {
+  color: var(--down);
+}
+.pilot[data-page="events"] .row {
+  gap: 18px;
+  justify-content: flex-start;
+}
+.pilot[data-page="events"] .row > div:first-child {
+  min-width: 108px;
+  border-left: 3px solid var(--chart);
+  padding-left: 14px;
+}
+.pilot[data-page="events"] .row > div:last-child {
+  overflow-wrap: anywhere;
+}
+.pilot:is([data-page="assist"], [data-page="alerts"], [data-page="status"])
+  .stack {
+  max-width: 900px;
+}
+.pilot[data-page="assist"] section {
+  padding: clamp(16px, 3vw, 44px);
+}
+.prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 28px 0 14px;
+}
+.prompts button {
+  color: var(--blue);
+  background: var(--tint);
+  padding: 9px 13px;
+  border-radius: 22px;
+  font-size: 13px;
+}
+.prompts button:hover {
+  background: var(--active);
+}
+.response,
+.projection {
+  padding: 18px;
+  background: var(--tint);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.projection {
+  margin-top: 20px;
+}
+.projection > div {
+  background: var(--up);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 16px;
+}
+.projection span {
+  display: block;
+  height: 9px;
+  background: var(--chart);
+}
+.projection p {
+  margin: 10px 0 0;
+}
+.guide details {
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+  margin: 0;
+}
+.guide h2 {
+  margin-bottom: 22px;
+}
+.guide summary {
+  margin: 0;
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  color: var(--fg);
+  font-weight: 550;
+}
+.guide summary::after {
+  content: "+";
+  color: var(--blue);
+  font-size: 22px;
+}
+.guide details[open] summary::after {
+  content: "−";
+}
+.pilot[data-page="settings"] .forms {
+  grid-template-columns: 1fr;
+}
+.pilot[data-page="settings"] section > button.down {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 14px;
+}
+.pilot.sandbox .preferences {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 880px) {
+  .workspaceGrid,
+  .pilot:is([data-page="learn"], [data-page="settings"]) .stack,
+  .pilot .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pilot[data-page="portfolio"] .breakdown {
+    grid-row: 1;
+  }
+}
+@media (max-width: 600px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics > div:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .metrics > div,
+  .pilot:not([data-page=""], [data-page="nse"]) .stats > div {
+    padding: 11px;
+  }
+  .pilot[data-page="portfolio"] .between {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .pilot[data-page="events"] .row {
+    gap: 6px;
+  }
+  .pilot[data-page="events"] .row > div:first-child {
+    min-width: 95px;
+    padding-left: 8px;
+  }
+  .pilot[data-page="practice"] .row {
+    overflow-wrap: anywhere;
+    gap: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .response,
+  .guide details[open] p {
+    animation: surfaceIn 165ms ease-out;
+  }
+  .projection span {
+    transition: width 180ms ease-out;
+  }
+}
+
+.pilot[data-page="watchlist"] .split {
+  align-items: start;
+}
+.pilot[data-page="practice"] .workspaceGrid section > label {
+  display: block;
+  margin-top: 18px;
+}
+.pilot[data-page="practice"] .workspaceGrid section > label input {
+  margin-top: 7px;
+}
+.pilot[data-page="watchlist"] .split section:nth-child(2) {
+  max-height: min(70dvh, 760px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.pilot[data-page="watchlist"] .split section:nth-child(2) input {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+@media (max-width: 880px) {
+  .pilot[data-page="watchlist"] .split section:nth-child(2) {
+    max-height: none;
+    overflow: visible;
+  }
+  .pilot[data-page="watchlist"] .split section:nth-child(2) input {
+    position: static;
+  }
+}

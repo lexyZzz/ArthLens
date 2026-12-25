@@ -2,7 +2,7 @@ import { fileScan, required, type Book } from "./files";
 import { ImportPanel } from "./ImportPanel";
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Contours } from "./Preview";
+import { Contours } from "./SiteHeader";
 import {
   ArrowRight,
   RefreshCw,
