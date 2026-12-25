@@ -1,0 +1,16 @@
+services:
+  ml:
+    build: ./ml
+  app:
+    build: .
+    environment:
+      HOST: 0.0.0.0
+      ML_URL: http://ml:8010
+      DB_FILE: /app/state/arthlens.sqlite
+      LOG_FILE: /app/state/predictions.jsonl
+    ports: ["127.0.0.1:3100:3100"]
+    volumes: ["history:/app/state"]
+    depends_on: [ml]
+volumes:
+  history: {}
+
