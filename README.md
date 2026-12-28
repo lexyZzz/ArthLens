@@ -31,7 +31,20 @@ For containerized local deployment run docker compose up --build then visit http
 
 ## Verification
 
-npm test runs tests/core.test.ts, tests/account.test.ts and tests/test_model.py. With the services running and Chrome installed, node tests/browser.mjs visits each navigation page, checks mobile width, performs paper trades in a disposable browser profile, renders candles, verifies the lab responses and refreshes screenshots. Set TEST_URL to check a built instance. The CI workflow includes MongoDB and checks compilation, calculations, HTTP and model isolation. Browser verification is local.
+### Automated checks
+
+Run `npm test` to execute the TypeScript tests in `tests/core.test.ts` and `tests/account.test.ts`, followed by Python test discovery in `tests/`. The MongoDB integration test is skipped unless `TEST_MONGODB_URI` points to a test database. [CI](.github/workflows/ci.yml) supplies MongoDB 8 and runs both `npm test` and `npm run build`.
+
+### Browser checks
+
+Start the app with `npm run dev`. With Chrome installed, open a second terminal in the repository root and run `node tests/browser.mjs`. The script checks navigation, mobile layout and paper trading. It runs separately from CI.
+
+| Mode | How to run |
+| --- | --- |
+| Local fixtures | Leave `TEST_NSE` unset. The script serves a market fixture and simulates NSE outages. Existing screenshots stay unchanged. |
+| Live NSE | Set `TEST_NSE=1` for the browser test process. The script uses the app's market feed and updates `docs/screenshots/dashboard.png` and `docs/screenshots/mobile.png`. |
+
+The default target is `http://localhost:5173`. To check the running built preview, set `TEST_URL=http://127.0.0.1:3100` for the browser test process.
 
 ## Implementation map
 
